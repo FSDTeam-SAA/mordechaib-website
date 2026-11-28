@@ -25,8 +25,6 @@ yarn-debug.log*
 yarn-error.log*
 
 # Environment variables - NEVER PUSH TO GITHUB
-.env
-.env.*
 !.env.example
 
 # vercel.vercel
@@ -36,3 +34,4 @@ yarn-error.log*
 next-env.d.ts
 
 
+config.bat
