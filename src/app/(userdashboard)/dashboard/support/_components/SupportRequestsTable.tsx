@@ -1,15 +1,15 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { Pagination } from "@/components/share/Pagination";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { DeleteReportModal } from "./DeleteReportModal";
-import { ReportDetailsModal } from "./ReportDetailsModal";
+import { StatusBadge } from "./StatusBadge";
 import {
   Table,
   TableBody,
@@ -54,52 +54,12 @@ type SupportRequestActionResponse = {
   data?: unknown;
 };
 
-const statusStyles: Record<
-  string,
-  { badge: string; dot: string; text: string }
-> = {
-  OPEN: {
-    badge: "bg-[#5B9CD5]/10",
-    dot: "bg-[#5B7FF0]",
-    text: "text-[#5B7FF0]",
-  },
-  RESOLVED: {
-    badge: "bg-[#10B981]/10",
-    dot: "bg-[#10B981]",
-    text: "text-[#10B981]",
-  },
-  CLOSED: {
-    badge: "bg-[#ADAAAA]/15",
-    dot: "bg-[#8B93B8]",
-    text: "text-[#8B93B8]",
-  },
-  IN_PROGRESS: {
-    badge: "bg-[#F59E0B]/10",
-    dot: "bg-[#F59E0B]",
-    text: "text-[#F59E0B]",
-  },
-};
-
-const fallbackStatusStyle = {
-  badge: "bg-[#ADAAAA]/15",
-  dot: "bg-[#8B93B8]",
-  text: "text-[#8B93B8]",
-};
-
 function getMessage(
   result: Pick<SupportRequestsResponse, "message">,
   fallback: string,
 ) {
   if (Array.isArray(result.message)) return result.message.join(", ");
   return result.message || fallback;
-}
-
-function formatStatus(status: string) {
-  return status
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
 }
 
 function formatDate(value: string) {
@@ -135,24 +95,6 @@ function formatRelativeTime(value: string) {
   return formatDate(value);
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const normalizedStatus = status.toUpperCase();
-  const styles = statusStyles[normalizedStatus] ?? fallbackStatusStyle;
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm font-normal leading-none",
-        styles.badge,
-        styles.text,
-      )}
-    >
-      <span className={cn("size-2 rounded-full", styles.dot)} />
-      {formatStatus(normalizedStatus)}
-    </span>
-  );
-}
-
 function LoadingRows() {
   return Array.from({ length: 5 }, (_, index) => (
     <TableRow key={index} className="border-0 hover:bg-transparent">
@@ -169,7 +111,6 @@ export function SupportRequestsTable() {
   const { data: session, status: sessionStatus } = useSession();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [detailsRequest, setDetailsRequest] = useState<SupportRequest | null>(null);
   const [deleteRequest, setDeleteRequest] = useState<SupportRequest | null>(null);
   const accessToken = session?.user.accessToken;
 
@@ -270,7 +211,7 @@ export function SupportRequestsTable() {
       <section className="overflow-hidden rounded-lg bg-white">
         <header className="border-b border-[#E4EAF8] p-3.5">
           <h2 className="text-[1.1875rem]/[1.75rem] font-medium text-[#0E1224]">
-            Recent Support Requests
+            My Support Requests
           </h2>
         </header>
 
@@ -327,9 +268,8 @@ export function SupportRequestsTable() {
                     </TableCell>
                     <TableCell className="w-1/5 px-0 py-2 align-middle">
                       <div className="flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDetailsRequest(request)}
+                        <Link
+                          href={`/dashboard/support/${encodeURIComponent(request.id)}`}
                           className="inline-flex h-[29px] items-center gap-[5px] rounded-[11px] border border-[#5B7FF0] bg-[#5B9CD5]/10 px-2.5 text-[10px] font-normal text-[#5B7FF0] underline underline-offset-2"
                         >
                           <Image
@@ -341,7 +281,7 @@ export function SupportRequestsTable() {
                             className="size-4"
                           />
                           Details
-                        </button>
+                        </Link>
                         <button
                           type="button"
                           onClick={() => setDeleteRequest(request)}
@@ -407,11 +347,6 @@ export function SupportRequestsTable() {
         </div>
       </section>
 
-      <ReportDetailsModal
-        open={detailsRequest !== null}
-        onOpenChange={(open) => !open && setDetailsRequest(null)}
-        requestId={detailsRequest?.id ?? null}
-      />
       <DeleteReportModal
         open={deleteRequest !== null}
         onOpenChange={(open) => {

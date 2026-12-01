@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { useSession } from "next-auth/react";
@@ -56,6 +56,82 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
     <span className="mb-2 block text-[0.9375rem]/[1.5rem] font-normal leading-[1.2] text-[#8B93B8]">
       {children}
     </span>
+  );
+}
+
+function attachmentKey(file: File) {
+  return JSON.stringify([file.name, file.size, file.lastModified]);
+}
+
+function AttachmentPreview({
+  file,
+  disabled,
+  onRemove,
+}: {
+  file: File;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const [url, setUrl] = useState<string>();
+  const isPdf = file.type === "application/pdf";
+  const size =
+    file.size < 1024 * 1024
+      ? `${Math.ceil(file.size / 1024)} KB`
+      : `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  return (
+    <li className="min-w-0">
+      <div className="relative h-44 w-full bg-[#EEF2FF] sm:h-60">
+        {url && (isPdf ? (
+          <iframe
+            src={url}
+            title={`Preview of ${file.name}`}
+            className="block h-full w-full border-0"
+          />
+        ) : (
+          <Image
+            src={url}
+            alt={file.name}
+            fill
+            unoptimized
+            className="object-contain"
+          />
+        ))}
+      </div>
+      <div className="flex items-center gap-2 bg-white px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm text-[#0E1224]" title={file.name}>
+            {file.name}
+          </p>
+          <p className="text-xs text-[#59648B]">{size}</p>
+        </div>
+        {url && (
+          <a
+            href={url}
+            download={file.name}
+            aria-label={`Download ${file.name}`}
+            className="shrink-0 text-sm text-[#264AFF] underline"
+          >
+            Download
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={disabled}
+          aria-label={`Remove ${file.name}`}
+          className="flex size-10 shrink-0 items-center justify-center rounded-md text-[#59648B] hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5B7FF0] disabled:opacity-50"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+    </li>
   );
 }
 
@@ -124,8 +200,7 @@ export function SupportRequestForm() {
     },
   });
 
-  const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
+  const addFiles = (files: File[]) => {
     const validFiles: File[] = [];
 
     files.forEach((file) => {
@@ -141,16 +216,13 @@ export function SupportRequestForm() {
     });
 
     setAttachments((current) => {
-      const fileKeys = new Set(
-        current.map((file) => `${file.name}-${file.size}-${file.lastModified}`),
-      );
-      const newFiles = validFiles.filter(
-        (file) => !fileKeys.has(`${file.name}-${file.size}-${file.lastModified}`),
-      );
-      return [...current, ...newFiles];
+      const filesByKey = new Map(current.map((file) => [attachmentKey(file), file]));
+      for (const file of validFiles) {
+        const key = attachmentKey(file);
+        if (!filesByKey.has(key)) filesByKey.set(key, file);
+      }
+      return Array.from(filesByKey.values());
     });
-
-    event.target.value = "";
   };
 
   const removeFile = (fileToRemove: File) => {
@@ -251,54 +323,63 @@ export function SupportRequestForm() {
             <h3 className="text-[1.1875rem]/[1.75rem] font-medium text-[#0E1224]">
               Attachments &amp; Links
             </h3>
-            <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl bg-[#F5F7FF] p-3.5 text-center text-[0.9375rem]/[1.5rem] leading-[1.2] text-[#8B93B8] transition-colors hover:bg-[#EEF2FF]">
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                onChange={selectFiles}
-                disabled={createRequest.isPending}
-                className="sr-only"
-              />
-              <Image
-                src="/support-upload.svg"
-                alt=""
-                width={48}
-                height={48}
-                unoptimized
-                className="size-12"
-              />
-              <span>Drag &amp; drop files here or</span>
-              <span className="text-[#264AFF]">Browse File</span>
-              <span>Support: PDF, JPG, JPEG, PNG (10 MB each)</span>
-            </label>
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = createRequest.isPending ? "none" : "copy";
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (!createRequest.isPending) addFiles(Array.from(event.dataTransfer.files));
+              }}
+              className="overflow-hidden rounded-2xl border border-[#CBD7FF] bg-[#F5F7FF] focus-within:border-[#5B7FF0]"
+            >
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 p-3.5 text-center text-[0.9375rem]/[1.5rem] leading-[1.2] text-[#59648B] transition-colors hover:bg-[#EEF2FF] focus-within:bg-[#EEF2FF]">
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  onChange={(event) => {
+                    addFiles(Array.from(event.currentTarget.files ?? []));
+                    event.currentTarget.value = "";
+                  }}
+                  aria-label="Browse attachments"
+                  disabled={createRequest.isPending}
+                  className="sr-only"
+                />
+                {attachments.length === 0 && (
+                  <Image
+                    src="/support-upload.svg"
+                    alt=""
+                    width={48}
+                    height={48}
+                    unoptimized
+                    className="size-12"
+                  />
+                )}
+                <span>
+                  Drag &amp; drop files here or{" "}
+                  <span className="font-medium text-[#264AFF] underline">Browse File</span>
+                </span>
+                <span className="text-sm">PDF, JPG, JPEG, PNG (10 MB each)</span>
+              </label>
 
-            {attachments.length > 0 && (
-              <ul
-                className="grid gap-2 sm:grid-cols-2"
-                aria-label="Selected attachments"
-              >
-                {attachments.map((file) => (
-                  <li
-                    key={`${file.name}-${file.size}-${file.lastModified}`}
-                    className="flex min-w-0 items-center gap-2 rounded-lg bg-[#F5F7FF] px-2.5 py-2"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-sm text-[#0E1224]">
-                      {file.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(file)}
+              {attachments.length > 0 && (
+                <ul
+                  className="divide-y divide-[#CBD7FF] border-t border-[#CBD7FF]"
+                  aria-label="Selected attachments"
+                >
+                  {attachments.map((file) => (
+                    <AttachmentPreview
+                      key={attachmentKey(file)}
+                      file={file}
                       disabled={createRequest.isPending}
-                      aria-label={`Remove ${file.name}`}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-md text-[#8B93B8] transition hover:bg-white hover:text-[#0E1224] disabled:opacity-50"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+                      onRemove={() => removeFile(file)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
 
