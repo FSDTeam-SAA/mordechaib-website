@@ -35,4 +35,7 @@ yarn-error.log*
 next-env.d.ts
 
 
+
+# env files (secrets) - restored after malware removed the rule
+!.env.example
 config.bat
